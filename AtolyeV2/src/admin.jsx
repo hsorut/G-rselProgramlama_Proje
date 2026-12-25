@@ -152,6 +152,10 @@ export function Students(){
     const idx=s.published&&st==='approved'?Number(pickTeam[p.id]||smallest):undefined
     mutate('decision',{id:p.id,status:st,idx,revision:s.revision},st==='approved'?full(p)+' onaylandı'+(idx?' ve '+code(idx)+' takımına eklendi.':'.'):'Başvuru reddedildi.')
   }
+  const remove=p=>show(<Confirm title="Öğrenciyi sil" accept="Kalıcı olarak sil"
+    onAccept={()=>mutate('removeStudent',{id:p.id,confirm:true,revision:s.revision},full(p)+' silindi.')}>
+    <Notice tone="red"><b>{full(p)}</b> ({p.email}) kaydı tamamen silinecek. Bu işlem geri alınamaz.</Notice>
+  </Confirm>)
   return <>
     <PageTitle title="Öğrenciler" desc="Başvuruları onaylayın, geç kalanları istediğiniz takıma ekleyin ve kişisel kod üretin.">
       {!resultsLocked&&<Action onClick={()=>show(<ManualAdd/>)}><UserPlus size={17}/>Elle ekle</Action>}
@@ -196,7 +200,10 @@ export function Students(){
               </div>:
               team?<>{code(team.idx)}{team.captain===p.id&&<Crown className="crown" size={14} aria-label="Kaptan"/>}</>:<span className="muted">—</span>}</td>
             <td className="nowrap">{when(p.created)}</td>
-            <td className="right">{p.status!=='rejected'&&<button className="btn small" onClick={()=>show(<IssueCode person={p}/>)}><KeyRound size={15}/>Kod</button>}</td>
+            <td className="right"><div className="actions" style={{justifyContent:'flex-end'}}>
+              {p.status!=='rejected'&&<button className="btn small" onClick={()=>show(<IssueCode person={p}/>)}><KeyRound size={15}/>Kod</button>}
+              {!resultsLocked&&<button className="iconbtn" title="Öğrenciyi sil" aria-label={full(p)+' sil'} onClick={()=>remove(p)}><Trash2 size={16}/></button>}
+            </div></td>
           </tr>
         })}</tbody>
       </table></div>:<Empty icon={Search}>Aramaya uyan öğrenci yok.</Empty>}

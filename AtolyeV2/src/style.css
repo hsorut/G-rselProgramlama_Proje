@@ -276,7 +276,7 @@ button.news-row:hover { background: var(--bg); }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .search { position: relative; display: flex; align-items: center; min-width: min(280px, 100%); flex: 1; max-width: 360px; }
 .search svg { position: absolute; left: 12px; color: var(--muted); pointer-events: none; }
-.search input { padding-left: 36px; }
+.search input:not([type='checkbox']):not([type='radio']):not([type='file']) { padding-left: 38px; }
 
 .chips, .segmented { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 .chips button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; background: #fff; border: 1px solid var(--line-strong); font-weight: 650; font-size: 0.84rem; color: var(--ink-soft); }

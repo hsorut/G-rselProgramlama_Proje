@@ -142,6 +142,13 @@ test('T01-T02-Y01: 40-46 dağılımı, eşzamanlı taslak çakışması, yayım 
   assert.equal((await call(d,memTok,{action:'state'})).me.captain,0)
   await fails(()=>call(d,memTok,{action:'title',idx:1,title:'Yetkisiz'}),403)
   await call(d,capTok,{action:'title',idx:1,title:'Kaptan Projesi'})
+
+  // Deneme öğrencisi silinebilir (açık oturumu ve üyeliği de temizlenir)
+  const st8=await call(d,rep,{action:'state'})
+  const extra=st8.students.find(s=>s.email==='sonradan@example.invalid')
+  await call(d,rep,{action:'removeStudent',id:extra.id,confirm:true,revision:st8.revision})
+  const st9=await call(d,rep,{action:'state'})
+  assert.equal(st9.students.some(s=>s.id===extra.id),false)
   d.close()
 })
 

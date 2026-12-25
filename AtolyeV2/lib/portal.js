@@ -41,7 +41,7 @@ export function state(d,me) {
 }
 function execute(d,me,p) {
   switch(p.action) {
-    case 'registration':case 'manual':case 'decision':case 'code':case 'draft':case 'publish':case 'title':case 'assign':case 'captain':
+    case 'registration':case 'manual':case 'decision':case 'code':case 'draft':case 'publish':case 'title':case 'assign':case 'captain':case 'removeStudent':
       return classroom(d,me,p)
     case 'adminLink':return adminSetupLink(d,me)
     case 'calendar':case 'override':case 'announce':case 'read':

@@ -170,6 +170,27 @@ export function classroom(d,u,p) {
     valid(Number.isInteger(p.idx) && Number.isInteger(p.id))
     valid(d.one('SELECT 1 FROM members WHERE idx=? AND user=?',p.idx,p.id),'Kaptan o takımın üyesi olmalı.')
     d.run('UPDATE teams SET captain=? WHERE idx=?',p.id,p.idx)
+  } else if(p.action==='removeStudent') {
+    valid(Number.isInteger(p.id) && p.confirm===true,'Silme işlemini onaylayın.')
+    const target=d.one("SELECT id FROM enrollment WHERE id=? AND role='student'",p.id)
+    valid(target,'Öğrenci bulunamadı.')
+    const cap=d.one('SELECT idx FROM teams WHERE captain=?',p.id)
+    if(cap) {
+      conflict(!e.published,'Takım kaptanını silmeden önce o takıma başka bir kaptan seçin.')
+      d.run('UPDATE teams SET captain=NULL WHERE idx=?',cap.idx)
+    }
+    conflict(!d.one('SELECT 1 FROM participation WHERE user=?',p.id),'Oy kullanmış öğrenci silinemez.')
+    conflict(!d.one('SELECT 1 FROM versions WHERE actor=?',p.id),'Dosya yüklemiş öğrenci silinemez.')
+    d.run('DELETE FROM sessions WHERE user=?',p.id)
+    d.run('DELETE FROM codes WHERE user=?',p.id)
+    d.run('DELETE FROM read_state WHERE user=?',p.id)
+    d.run('DELETE FROM transfers WHERE actor=?',p.id)
+    d.run('DELETE FROM messages WHERE recipient=?',p.id)
+    d.run('UPDATE messages SET author=NULL WHERE author=?',p.id)
+    d.run('UPDATE audit SET actor=NULL WHERE actor=?',p.id)
+    d.run('DELETE FROM members WHERE user=?',p.id)
+    d.run('DELETE FROM enrollment WHERE id=?',p.id)
+    d.run('DELETE FROM accounts WHERE id=?',p.id)
   } else {
     conflict(!e.published,'Yayımlanmış sınıf listesi üzerinde taslak işlemi yapılamaz.')
     const publish=p.action==='publish'
