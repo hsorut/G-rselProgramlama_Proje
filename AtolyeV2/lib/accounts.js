@@ -46,6 +46,14 @@ export function createSetup(d,customSecret) {
     return [{role,secret}]
   }))
 }
+export function adminSetupLink(d,u) {
+  check(isAdmin(u))
+  const missing=u.role==='rep'?'teacher':'rep'
+  if(d.one('SELECT 1 FROM enrollment WHERE role=?',missing)) return {alreadySet:true,role:missing}
+  const secret=random(),expires=d.clock()+24*hour
+  d.run('INSERT OR REPLACE INTO setup VALUES(?,?,?)',missing,hash(secret),expires)
+  return {role:missing,secret,expires}
+}
 export async function auth(d,p,token) {
   if(p.action==='logout') {
     d.run('DELETE FROM sessions WHERE hash=?',hash(token||''))

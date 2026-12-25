@@ -47,7 +47,8 @@ export function jobs(d) {
   })
 }
 export async function createPortal(options={}) {
-  const {demo=false,docs}=options
+  const {demo=false,docs,publicHost=false}=options
+  const allowedOrigin=(process.env.ATOLYE_ORIGIN||'').trim().replace(/\/+$/,'')
   const stores=new Map()
   if(demo) {
     check(process.env.NODE_ENV!=='production','Prova üretimde çalıştırılamaz.',503)
@@ -69,16 +70,21 @@ export async function createPortal(options={}) {
     res.setHeader('Referrer-Policy','no-referrer')
     res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
     try {
-      const host=req.headers.host
-      check(/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host))
+      const host=String(req.headers.host||'')
+      check(publicHost?/^[a-zA-Z0-9.-]+(:\d+)?$/.test(host):/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host))
+      const proto=String(req.headers['x-forwarded-proto']||'').split(',')[0].trim()
+      const secure=proto==='https'
       const path=new URL(req.url,'http://'+host).pathname
+      if(path==='/healthz' && req.method==='GET') return send(res,{ok:true})
       if(path!=='/api/portal') {
         const file=path==='/'?'index.html':path.slice(1)
         check(req.method==='GET' && /^(assets\/)?[a-zA-Z0-9._-]+$/.test(file) && Object.hasOwn(mime,extname(file)) && existsSync(join(here,'dist',file)),'Sayfa bulunamadı.',404)
         res.writeHead(200,{'Content-Type':mime[extname(file)]})
         return res.end(readFileSync(join(here,'dist',file)))
       }
-      check(req.method==='POST' && req.headers['x-atolye']==='2' && (!req.headers.origin || req.headers.origin==='http://'+host))
+      const origin=req.headers.origin
+      const sameHost=!origin || origin==='http://'+host || origin==='https://'+host || (allowedOrigin && origin===allowedOrigin)
+      check(req.method==='POST' && req.headers['x-atolye']==='2' && sameHost)
       const cookiesIn=cookies(req),token=cookiesIn.pa_session||''
       let scope=demo?(cookiesIn.pa_scope==='studio'?'studio':'draft'):'local'
       let d=stores.get(scope)
@@ -104,7 +110,8 @@ export async function createPortal(options={}) {
         valid(p && typeof p.action==='string' && p.action!=='upload')
       }
       if(['login','register','redeem','setup'].includes(p.action)) {
-        const key=hash(req.socket.remoteAddress+String(p.email).trim().toLowerCase())
+        const ip=publicHost?(String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||req.socket.remoteAddress):req.socket.remoteAddress
+        const key=hash(ip+String(p.email).trim().toLowerCase())
         const prev=throttle.get(key)
         const row=prev && prev.until>Date.now()?prev:{n:0,until:Date.now()+minute}
         throttle.set(key,row)
@@ -116,14 +123,14 @@ export async function createPortal(options={}) {
         d=stores.get(scope)
         check(Object.hasOwn(d.roles,p.role))
         const next=loginAs(d,d.roles[p.role])
-        session(res,next.token,scope)
+        session(res,next.token,scope,secure)
         return send(res,{ok:true})
       }
       const result=await call(d,token,p)
       if(p.action==='config' && demo) result.firstVisit=!cookiesIn.pa_seen
       if('token' in result) {
         if(!result.token && demo) scope='draft'
-        session(res,result.token,scope)
+        session(res,result.token,scope,secure)
         return send(res,{ok:true})
       }
       if(result.archive) {
@@ -146,19 +153,24 @@ export async function createPortal(options={}) {
   return server
 }
 async function main() {
-  const mode=process.argv[2]
+  const mode=process.argv[2]||'serve'
   if(existsSync(join(here,'.env'))) process.loadEnvFile(join(here,'.env'))
-  if(!['setup','local','demo','dev'].includes(mode) || process.env.NODE_ENV==='production' || process.env.VERCEL)
-    throw new Error('Yalnız yerel kurulum destekleniyor. setup, local veya demo seçin.')
+  if(process.env.VERCEL) throw new Error('Kalıcı SQLite için Vercel yerine Railway veya Render kullanın.')
+  if(!['setup','local','serve','demo','dev'].includes(mode))
+    throw new Error('Geçersiz mod. setup, local, serve veya demo seçin.')
+  if(['demo','dev'].includes(mode) && process.env.NODE_ENV==='production')
+    throw new Error('Prova modu üretim ortamında çalıştırılamaz.')
   const dir=resolve(process.env.ATOLYE_DATA||join(here,'private'))
   const port=Number(process.env.PORT||4173)
+  const bind=mode==='serve'?(process.env.HOST||'0.0.0.0'):'127.0.0.1'
   const url='http://127.0.0.1:'+port
-  const options={file:join(dir,'atolye.sqlite'),capacity:Number(process.env.ATOLYE_CAPACITY||1000000000),docs:resolve(process.env.ATOLYE_DOCS||join(dir,'documents'))}
+  const defaultDocs=existsSync(join(here,'documents'))?join(here,'documents'):join(dir,'documents')
+  const options={file:join(dir,'atolye.sqlite'),capacity:Number(process.env.ATOLYE_CAPACITY||1000000000),docs:resolve(process.env.ATOLYE_DOCS||defaultDocs)}
   if(mode==='setup') {
     mkdirSync(dir,{recursive:true})
     mkdirSync(options.docs,{recursive:true})
     const db=database(options)
-    const entries=createSetup(db)
+    const entries=createSetup(db,process.env.ATOLYE_SETUP_KEY)
     for(const {role,secret} of entries) {
       const file=join(dir,'kurulum-'+role+'.url')
       writeFileSync(file,'[InternetShortcut]\r\nURL='+url+'/#kurulum='+secret+'\r\n',{mode:0o600})
@@ -171,8 +183,25 @@ async function main() {
     const {build}=await import('vite')
     await build({root:here,logLevel:'warn'})
   }
+  if(mode==='serve') {
+    mkdirSync(dir,{recursive:true})
+    mkdirSync(options.docs,{recursive:true})
+    const db=database(options)
+    const custom=process.env.ATOLYE_SETUP_KEY
+    const entries=createSetup(db,custom)
+    for(const {role,secret} of entries) {
+      const file=join(dir,'kurulum-'+role+'.url')
+      writeFileSync(file,'[InternetShortcut]\r\nURL=/#kurulum='+secret+'\r\n',{mode:0o600})
+      if(role==='rep' && custom && secret===custom.trim())
+        console.log('Sınıf temsilcisi kurulumu hazır: site-adresiniz/#kurulum=<ATOLYE_SETUP_KEY>')
+      else
+        console.log(`Yönetici kurulum anahtarı (${role==='rep'?'Sınıf temsilcisi':'Ders sorumlusu'}): /#kurulum=${secret}`)
+    }
+    db.close()
+  }
   if(mode==='local' && !existsSync(options.file)) throw new Error('Önce npm run setup çalıştırın.')
-  const server=await createPortal({...options,demo:mode!=='local',docs:mode==='local'?options.docs:undefined})
-  server.listen(port,'127.0.0.1',()=>console.log((mode==='local'?'Kalıcı yerel':'Yerel prova')+' · '+url))
+  const live=mode==='local'||mode==='serve'
+  const server=await createPortal({...options,demo:!live,publicHost:mode==='serve',docs:live?options.docs:undefined})
+  server.listen(port,bind,()=>console.log((mode==='serve'?'Canlı sunucu':mode==='local'?'Kalıcı yerel':'Yerel prova')+' · http://'+bind+':'+port))
 }
 if(resolve(process.argv[1]||'.')===fileURLToPath(import.meta.url)) await main()

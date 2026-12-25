@@ -1,7 +1,7 @@
 import {existsSync,readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {check,valid,isAdmin,roster,str,teamFor,PortalError} from './base.js'
-import {classroom,config,draftTeams,user,auth} from './accounts.js'
+import {classroom,config,draftTeams,user,auth,adminSetupLink} from './accounts.js'
 import {calendar,windows,messages} from './calendar.js'
 import {votingState,voteAction,savePlan} from './voting.js'
 import {capacity,versions,review,reserve,transfer,download,makeArchive,moveArchive,checkStorage,validateFile,finish} from './files.js'
@@ -43,6 +43,7 @@ function execute(d,me,p) {
   switch(p.action) {
     case 'registration':case 'manual':case 'decision':case 'code':case 'draft':case 'publish':case 'title':case 'assign':case 'captain':
       return classroom(d,me,p)
+    case 'adminLink':return adminSetupLink(d,me)
     case 'calendar':case 'override':case 'announce':case 'read':
       return calendar(d,me,p)
     case 'schedule':return savePlan(d,me,p)

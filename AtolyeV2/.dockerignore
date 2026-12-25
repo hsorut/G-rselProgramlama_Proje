@@ -1,0 +1,9 @@
+node_modules
+dist
+private
+*.sqlite*
+*.log
+*.zip
+test-results
+.git
+.env*

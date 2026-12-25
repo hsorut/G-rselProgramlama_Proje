@@ -20,15 +20,28 @@ function Stat({icon:Icon,label,value,note,tone='',onClick}){
   </button>
 }
 export function Overview(){
-  const {s,go}=useApp()
+  const {s,go,mutate,show,say}=useApp()
   const students=s.students,approved=students.filter(x=>x.status==='approved'),pending=students.filter(x=>x.status==='pending')
   const items=s.published?s.windows.map(w=>deliveryInfo(s,w)):[]
   const missing=items.filter(i=>!i.file&&i.phase==='closed').length
   const waiting=items.filter(i=>i.file&&!i.review).length
   const corrections=items.filter(i=>i.correct).length
   const readyCount=approved.length>=TEAM_COUNT
+  function makeAdminLink(){
+    mutate('adminLink',{},null,r=>{
+      if(r.alreadySet) return say('İkinci yönetici zaten kurulu.')
+      const url=location.origin+'/#kurulum='+r.secret
+      show(<Dialog title="2. Yönetici (Hoca) kurulum bağlantısı">
+        <div className="stack gap16">
+          <p>Bu bağlantıyı ders sorumlusuna iletin. Bağlantıyı açıp kendi e-postası ve şifresiyle yönetici hesabını oluşturabilir (24 saat geçerli, tek kullanımlık):</p>
+          <div className="code-box"><code style={{fontSize:'0.82rem',wordBreak:'break-all'}}>{url}</code>
+            <button className="iconbtn" aria-label="Bağlantıyı kopyala" onClick={()=>navigator.clipboard?.writeText(url).then(()=>say('Bağlantı kopyalandı.'))}><Copy size={18}/></button></div>
+        </div>
+      </Dialog>)
+    })
+  }
   const steps=[
-    [s.admins.length===2,'İki yönetici hesabı kuruldu',s.admins.map(a=>full(a)).join(' · ')||'Kurulum bağlantılarını kullanın.','ogrenciler'],
+    [s.admins.length===2,'Yönetici hesapları',s.admins.map(a=>full(a)).join(' · ')+(s.admins.length<2?' (2. yönetici isteğe bağlı)':''),'ogrenciler'],
     [!!s.friday,'Kayıt kapanışı seçildi',s.friday?when(s.friday):'Öğrenciler bölümünden cuma gününü seçin.','ogrenciler'],
     [!pending.length,'Bekleyen başvurular incelendi',pending.length?pending.length+' başvuru bekliyor.':'Bekleyen başvuru yok.','ogrenciler'],
     [readyCount,'Onaylı öğrenciler hazır',approved.length+' onaylı öğrenci · 4 takım','ogrenciler'],
@@ -37,7 +50,9 @@ export function Overview(){
     [!!s.plan?.length,'Sunum programı hazırlandı',s.plan?.length?when(s.plan[0].start):'Takımlar yayımlandıktan sonra hazırlanır.','sunum']
   ]
   return <>
-    <PageTitle title={'Hoş geldiniz, '+s.me.first} desc="Kayıt, takım, teslim ve sunum sürecinin özeti."/>
+    <PageTitle title={'Hoş geldiniz, '+s.me.first} desc="Kayıt, takım, teslim ve sunum sürecinin özeti.">
+      {!s.demo&&s.admins.length<2&&<button className="btn" onClick={makeAdminLink}><KeyRound size={16}/>2. yönetici (Hoca) linki üret</button>}
+    </PageTitle>
     <div className="stats">
       <Stat icon={UserRoundCheck} label="Bekleyen başvuru" value={pending.length} note={approved.length+' onaylı öğrenci'} tone={pending.length?'amber':''} onClick={()=>go('ogrenciler')}/>
       <Stat icon={UsersRound} label="Takımlar" value={s.teams.length} note={s.published?'Yayımlandı · 4 takım':'Taslak · 4 takım'} onClick={()=>go('takimlar')}/>

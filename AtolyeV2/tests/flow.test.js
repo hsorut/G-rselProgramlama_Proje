@@ -6,6 +6,7 @@ import {PDFDocument} from 'pdf-lib'
 import yazl from 'yazl'
 import {database,hour,minute,day,PortalError} from '../lib/base.js'
 import {createSetup,loginAs} from '../lib/accounts.js'
+import {createPortal} from '../server.js'
 import {reminders} from '../lib/calendar.js'
 import {streamArchive,verifyArchive,checkStorage} from '../lib/files.js'
 import {call} from '../lib/portal.js'
@@ -339,4 +340,50 @@ test('S01, O01-O02, E01 ve R01: 180 dk program, 46 kişide 184 oy, eşitlik turl
   assert.deepEqual(s3.map(r=>r.idx),[3,2,1])
   assert.equal(s4[0].n,undefined)
   d.close()
+})
+
+test('PROD: Canlı sunucu (publicHost + HTTPS origin + custom kurulum anahtarı + adminLink)',async()=>{
+  const d=database()
+  createSetup(d,'HasanGizliKurulum2026')
+  const srv=await createPortal({db:d,publicHost:true})
+  await new Promise(r=>srv.listen(0,'127.0.0.1',r))
+  const {port}=srv.address()
+  try {
+    // Healthcheck
+    const h=await fetch(`http://127.0.0.1:${port}/healthz`,{headers:{Host:'proje-atolyesi.up.railway.app'}})
+    assert.equal(h.status,200)
+
+    // HTTPS reverse-proxy simülasyonu ile ilk yönetici kurulumu (gerçek HTTP isteği ile)
+    const {request}=await import('node:http')
+    const postJson=(path,body,extraHeaders={})=>new Promise((resolve,reject)=>{
+      const payload=Buffer.from(JSON.stringify(body))
+      const req=request({hostname:'127.0.0.1',port,path,method:'POST',headers:{
+        'Content-Type':'application/json','Content-Length':payload.length,'X-Atolye':'2',
+        'Host':'proje-atolyesi.up.railway.app','Origin':'https://proje-atolyesi.up.railway.app',
+        'X-Forwarded-Proto':'https',...extraHeaders
+      }},res=>{
+        const chunks=[]
+        res.on('data',c=>chunks.push(c))
+        res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,json:JSON.parse(Buffer.concat(chunks).toString()||'{}')}))
+      })
+      req.on('error',reject)
+      req.end(payload)
+    })
+
+    const sRes=await postJson('/api/portal',{action:'setup',secret:'HasanGizliKurulum2026',first:'Hasan',last:'Sorut',email:'hasan@example.invalid',password:'Parola12345!'})
+    assert.equal(sRes.status,200)
+    const setCookies=sRes.headers['set-cookie']||[]
+    assert.ok(setCookies.some(c=>c.includes('Secure')))
+    const cookie=setCookies.map(c=>c.split(';')[0]).join('; ')
+
+    // Kurulumdan hemen sonra genel öğrenci kaydı açıktır ve 2. yönetici bağlantısı üretilebilir
+    const cfg=(await postJson('/api/portal',{action:'config'})).json
+    assert.equal(cfg.open,true)
+
+    const linkRes=(await postJson('/api/portal',{action:'adminLink'},{Cookie:cookie})).json
+    assert.equal(linkRes.role,'teacher')
+    assert.ok(linkRes.secret.length>15)
+  } finally {
+    srv.close()
+  }
 })
