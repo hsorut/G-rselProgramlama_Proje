@@ -30,10 +30,10 @@ export function account(d,p,password=null,status='pending',role='student') {
   d.bump()
   return id
 }
-function issue(d,id) {
-  const target=d.one(`SELECT password FROM accounts a JOIN enrollment e ON a.id=e.id
-     WHERE a.id=? AND role='student' AND status!='rejected'`,id)
-  check(target)
+function issue(d,id,allowAdmin=false) {
+  const target=d.one(`SELECT password,role FROM accounts a JOIN enrollment e ON a.id=e.id
+     WHERE a.id=? AND status!='rejected'`,id)
+  check(target && (allowAdmin || target.role==='student'))
   const code=random(9), expires=d.clock()+15*minute
   d.run('INSERT OR REPLACE INTO codes VALUES(?,?,?,?,0)',id,hash(code),target.password?'reset':'initial',expires)
   return {code,expires}
@@ -131,8 +131,8 @@ export function classroom(d,u,p) {
   }
   check(isAdmin(u))
   if(p.action==='code') {
-    valid(p.confirm===true && Number.isInteger(p.id),'Öğrencinin kimliğini doğrulayın.')
-    return issue(d,p.id)
+    valid(p.confirm===true && Number.isInteger(p.id),'Kimlik doğrulamasını onaylayın.')
+    return issue(d,p.id,true)
   }
   conflict(!e.resultsAt,'Sonuçlar yayımlandığı için sınıf listesi kilitli.')
   conflict(e.revision===p.revision)

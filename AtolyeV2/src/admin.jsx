@@ -67,6 +67,13 @@ export function Overview(){
         </button>)}
       </Card>
       <div className="stack">
+        <Card title="Yöneticiler" icon={ShieldCheck}>
+          {s.admins.map(a=><div key={a.email} className="list-row row-between wrap">
+            <Person person={a} extra={(a.role==='rep'?'Sınıf temsilcisi':'Ders sorumlusu')+' · '+a.email}/>
+            {a.id&&a.id!==s.me.id&&<button className="btn small" onClick={()=>show(<IssueCode person={a}/>)}><KeyRound size={15}/>Şifre kodu</button>}
+          </div>)}
+          {!s.demo&&s.admins.length<2&&<button className="btn" onClick={makeAdminLink}><KeyRound size={16}/>2. yönetici (Hoca) kurulum linki üret</button>}
+        </Card>
         <Card title="Kayıt durumu" icon={Clock3}>
           <p className="spaced">{s.open?<>Kayıt açık. <b>{when(s.friday)}</b> tarihinde kendiliğinden kapanır.</>:s.friday?<>Genel kayıt kapalı ({when(s.friday)}). Geç kalan öğrenciyi yayımdan önce elle ekleyebilirsiniz.</>:'Kayıt tarihi henüz seçilmedi.'}</p>
           {pending.slice(0,4).map(p=><div key={p.id} className="list-row"><Person person={p} extra={p.email+' · '+when(p.created)}/></div>)}

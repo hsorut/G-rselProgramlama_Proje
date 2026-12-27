@@ -22,7 +22,7 @@ export function state(d,me) {
   Object.assign(view,{published:e.published,docs:documents(d),messages:messages(d,me),start:e.start,end:e.end,talk:e.talk})
   if(admin) Object.assign(view,{
     students:roster(d),revision:e.revision,teams:draftTeams(d),capacity:capacity(d),
-    admins:d.all("SELECT first,last,email,role FROM accounts a JOIN enrollment e ON a.id=e.id WHERE role!='student'"),
+    admins:d.all("SELECT a.id,first,last,email,role FROM accounts a JOIN enrollment e ON a.id=e.id WHERE role!='student'"),
     slots:d.all('SELECT * FROM slots'),rules:d.all('SELECT * FROM overrides'),version:e.calendarVersion,planVersion:e.planVersion,
     archives:d.all('SELECT id,approved,actor FROM archives WHERE approved IS NOT NULL')
   })
