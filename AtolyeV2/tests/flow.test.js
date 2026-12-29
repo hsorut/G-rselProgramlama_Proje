@@ -394,3 +394,67 @@ test('PROD: Canlı sunucu (publicHost + HTTPS origin + custom kurulum anahtarı 
     srv.close()
   }
 })
+
+test('EVAL: 5 değerlendirme modülü, gizli başlama, rol kontrolü ve yorumlar',async()=>{
+  const d=fixture({count:8,published:true})
+  const repTok=loginAs(d,d.roles.rep).token
+  const teacherTok=loginAs(d,d.roles.teacher).token
+  const capTok=loginAs(d,d.roles.captain).token
+  const memTok=loginAs(d,d.roles.member).token
+
+  // Başlangıçta tüm modüller kapalı; öğrencide hiçbir form görünmez ("aramızda kalsın")
+  assert.equal((await call(d,capTok,{action:'state'})).evals.forms.length,0)
+  assert.equal((await call(d,memTok,{action:'state'})).evals.forms.length,0)
+  await fails(()=>call(d,capTok,{action:'evalSubmit',kind:'captain_team',items:[],comment:''}),409)
+
+  // 1) Kaptan -> takım üyeleri (4 soruluk) aktif edilir; normal üyede görünmez, kaptanda görünür
+  await call(d,teacherTok,{action:'evalToggle',kind:'captain_team',open:true})
+  assert.equal((await call(d,memTok,{action:'state'})).evals.forms.length,0)
+  const capForm=(await call(d,capTok,{action:'state'})).evals.forms[0]
+  assert.equal(capForm.kind,'captain_team')
+  assert.equal(capForm.multi,true)
+  await call(d,capTok,{
+    action:'evalSubmit',
+    kind:'captain_team',
+    items:capForm.targets.map(t=>({target:t.id,s1:9,s2:8,s3:10,s4:9})),
+    comment:'Özverili çalıştılar.'
+  })
+
+  // 2) Üyeler -> Kaptan ve diğer takım üyeleri (10 üzerinden)
+  await call(d,repTok,{action:'evalToggle',kind:'member_team',open:true})
+  const memForm=(await call(d,memTok,{action:'state'})).evals.forms.find(f=>f.kind==='member_team')
+  assert.ok(memForm.targets.some(t=>t.captain))
+  await call(d,memTok,{
+    action:'evalSubmit',
+    kind:'member_team',
+    items:memForm.targets.map(t=>({target:t.id,s1:10})),
+    comment:'Takım uyumu harikaydı.'
+  })
+
+  // 3) Kaptanlar -> Temsilci (Hasan) & 4) Kaptanlar + Temsilci -> Ders Sorumlusu (Hoca) & 5) Tüm sınıf -> Ders Sorumlusu
+  for(const k of ['captain_rep','captain_teacher','class_teacher']) {
+    await call(d,teacherTok,{action:'evalToggle',kind:k,open:true})
+  }
+  // Normal üye captain_rep veya captain_teacher görmez, yalnızca class_teacher görür
+  const memOpenKinds=(await call(d,memTok,{action:'state'})).evals.forms.map(f=>f.kind)
+  assert.deepEqual(memOpenKinds,['member_team','class_teacher'])
+
+  // Sınıf temsilcisi (Hasan) kaptanların arasına dahil olarak hocayı değerlendirebilir
+  const repForms=(await call(d,repTok,{action:'state'})).evals.forms.map(f=>f.kind)
+  assert.deepEqual(repForms,['captain_teacher','class_teacher'])
+  const teacherId=d.roles.teacher
+  await call(d,repTok,{action:'evalSubmit',kind:'captain_teacher',items:[{target:teacherId,s1:10}],comment:'Teşekkürler hocam.'})
+  await call(d,capTok,{action:'evalSubmit',kind:'captain_rep',items:[{target:d.roles.rep,s1:9}],comment:'Her konuda yardımcı oldu.'})
+  await call(d,capTok,{action:'evalSubmit',kind:'captain_teacher',items:[{target:teacherId,s1:10}],comment:'Çok verimli bir projeydi.'})
+
+  // Gizlilik kontrolü: Temsilci ve hoca hakkındaki puanların detayını yalnız ders sorumlusu görür
+  const repManage=(await call(d,repTok,{action:'state'})).evals.manage
+  const teacherManage=(await call(d,teacherTok,{action:'state'})).evals.manage
+  assert.equal(repManage.find(m=>m.kind==='captain_rep').restricted,true)
+  assert.equal(repManage.find(m=>m.kind==='captain_rep').summaries,undefined)
+  assert.equal(teacherManage.find(m=>m.kind==='captain_rep').restricted,false)
+  assert.equal(teacherManage.find(m=>m.kind==='captain_rep').summaries[0].overall,9)
+  assert.equal(teacherManage.find(m=>m.kind==='captain_teacher').submittedCount,2)
+  assert.equal(teacherManage.find(m=>m.kind==='captain_team').summaries[0].overall,9)
+  d.close()
+})

@@ -64,7 +64,10 @@ export function database({file=':memory:', scope='local', capacity=1000000000, c
       db.exec(readFileSync(new URL('../migrations/001_local.sql',import.meta.url),'utf8'))
       run('INSERT INTO event(id,scope,capacity) VALUES(1,?,?)',scope,capacity)
     })
-    check(one('PRAGMA user_version').user_version===1 && event()?.scope===scope,'Şema veya etkinlik uyuşmuyor.',503)
+    if (one('PRAGMA user_version').user_version===1) tx(()=>{
+      db.exec(readFileSync(new URL('../migrations/002_evaluations.sql',import.meta.url),'utf8'))
+    })
+    check(one('PRAGMA user_version').user_version===2 && event()?.scope===scope,'Şema veya etkinlik uyuşmuyor.',503)
   } catch(err){db.close(); throw err}
   const bump=()=>run('UPDATE event SET seq=seq+1')
   const audit=(actor,action,target='')=>run('INSERT INTO audit(actor,action,target,created) VALUES(?,?,?,?)',actor,action,String(target),clock())

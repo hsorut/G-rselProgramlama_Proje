@@ -4,6 +4,7 @@ import {check,valid,isAdmin,roster,str,teamFor,PortalError} from './base.js'
 import {classroom,config,draftTeams,user,auth,adminSetupLink} from './accounts.js'
 import {calendar,windows,messages} from './calendar.js'
 import {votingState,voteAction,savePlan} from './voting.js'
+import {evalState,evalAction} from './evaluations.js'
 import {capacity,versions,review,reserve,transfer,download,makeArchive,moveArchive,checkStorage,validateFile,finish} from './files.js'
 
 export const docs=[
@@ -36,6 +37,7 @@ export function state(d,me) {
     view.files=versions(d,me)
     view.plan=d.all('SELECT idx,label,start,end FROM plan ORDER BY pos')
     view.voting=votingState(d,me)
+    view.evals=evalState(d,me)
   }
   return view
 }
@@ -48,6 +50,7 @@ function execute(d,me,p) {
       return calendar(d,me,p)
     case 'schedule':return savePlan(d,me,p)
     case 'open':case 'tie':case 'vote':case 'results':return voteAction(d,me,p)
+    case 'evalToggle':case 'evalSubmit':return evalAction(d,me,p)
     case 'reserve':return reserve(d,me,p)
     case 'cancel': {
       d.run('DELETE FROM transfers WHERE actor=? AND id=?',me.id,str(p.id))

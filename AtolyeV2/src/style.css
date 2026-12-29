@@ -366,6 +366,18 @@ button.news-row:hover { background: var(--bg); }
 .ballot-box { padding: 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg); display: flex; flex-direction: column; gap: 10px; }
 .ballot-box.open { border-color: var(--indigo); background: var(--indigo-soft); }
 
+/* Değerlendirmeler */
+.eval-target { padding: 16px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg); display: flex; flex-direction: column; gap: 12px; }
+.eval-q { display: flex; flex-direction: column; gap: 7px; }
+.eval-q-label { font-size: 0.87rem; font-weight: 650; color: var(--ink-soft); }
+.eval-scores { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; }
+.eval-score-btn { min-height: 40px; border-radius: 10px; border: 1.5px solid var(--line-strong); background: #fff; font-family: 'Manrope Variable', sans-serif; font-weight: 800; font-size: 0.95rem; color: var(--ink); transition: border-color .12s, background .12s; }
+.eval-score-btn:hover:not(:disabled) { border-color: var(--indigo); background: #f6f8ff; }
+.eval-score-btn.active { background: var(--indigo); border-color: var(--indigo); color: #fff; box-shadow: 0 4px 12px rgba(63,70,229,0.24); }
+@media (max-width: 680px) {
+  .eval-scores { grid-template-columns: repeat(5, 1fr); }
+}
+
 .podium { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
 .podium-card { align-items: flex-start; }
 .podium-card.rank1 { background: linear-gradient(160deg, #fffdf4, #fff6d6); border-color: #f1d48a; }

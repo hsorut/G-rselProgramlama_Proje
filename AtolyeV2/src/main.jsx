@@ -2,25 +2,28 @@ import React,{useEffect,useState,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
 import {LayoutGrid,UsersRound,FolderOpen,Megaphone,Vote,Bell,ChevronDown,LogOut,ArrowRight,ShieldCheck,
   GraduationCap,Clock3,Menu,X,CalendarDays,Presentation,Medal,HardDrive,UserRoundCheck,CheckCircle2,AlertCircle,
-  RefreshCcw,Eye,EyeOff,Mail,LockKeyhole,FlaskConical,BookOpen,CloudOff} from 'lucide-react'
+  RefreshCcw,Eye,EyeOff,Mail,LockKeyhole,FlaskConical,BookOpen,CloudOff,ClipboardCheck} from 'lucide-react'
 import {AppContext,useApp,fieldData,Brand,Person,roleFor,Dialog,Action,Spinner,when,Notice,Badge,Card} from './common'
 import {api} from './api'
 import {Dashboard,Team,Documents,News,NewsList,Presentations} from './student'
 import {Deliveries,Storage} from './files'
 import {Overview,Students,Teams,Calendar} from './admin'
 import {Schedule,Voting,Results} from './voting'
+import {Evaluations} from './evaluations'
 import './style.css'
 
-const learner=[
+const learnerBase=[
   ['ozet','Özet',LayoutGrid,Dashboard],['takimim','Takımım',UsersRound,Team],
   ['teslimler','Teslimler',FolderOpen,Deliveries],['duyurular','Duyurular',Megaphone,News],['oylama','Oylama',Vote,Voting]
 ]
+const evalNav=['degerlendirme','Değerlendirme',ClipboardCheck,Evaluations]
 const management=[
   ['genel','Genel bakış',LayoutGrid,Overview],['ogrenciler','Öğrenciler',UserRoundCheck,Students],
   ['takimlar','Takımlar',UsersRound,Teams],['takvim','Takvim',CalendarDays,Calendar],
   ['teslimler','Teslimler',FolderOpen,Deliveries],['sunum','Sunum',Presentation,Schedule],
-  ['oylama','Oylama',Vote,Voting],['sonuclar','Sonuçlar',Medal,Results],['duyurular','Duyurular',Megaphone,News],
-  ['depolama','Depolama',HardDrive,Storage]
+  ['oylama','Oylama',Vote,Voting],['sonuclar','Sonuçlar',Medal,Results],
+  ['degerlendirme','Değerlendirme',ClipboardCheck,Evaluations],
+  ['duyurular','Duyurular',Megaphone,News],['depolama','Depolama',HardDrive,Storage]
 ]
 const setupKey=location.hash.startsWith('#kurulum=')?location.hash.slice(9):''
 if(setupKey) history.replaceState({},'',location.pathname)
@@ -86,6 +89,9 @@ function Workspace(){
   const {s,admin,go,page,logout,show,busy,mutate}=useApp()
   const [pop,setPop]=useState(null)
   const [menu,toggle]=useState(false)
+  const hasOpenEval=!!s.evals?.forms?.length
+  const pendingEval=!!s.evals?.forms?.some(f=>!f.submitted)
+  const learner=hasOpenEval?[...learnerBase,evalNav]:learnerBase
   const ready=admin||!!s.me.idx,nav=admin?management:learner
   const active=nav.find(x=>x[0]===page)||nav[0],View=active[3]
   const unread=s.messages?.some(x=>x.unread)
@@ -105,6 +111,7 @@ function Workspace(){
     {nav.map(([id,title,Icon])=><button aria-current={active[0]===id?'page':undefined} key={id} onClick={()=>navigate(id)}>
       <Icon size={admin?19:18}/><span>{title}</span>
       {id==='oylama'&&s.voting?.current&&<i className="dot"/>}
+      {id==='degerlendirme'&&pendingEval&&<i className="dot"/>}
     </button>)}
     {admin&&<div className="side-bottom"><GraduationCap/>Görsel Programlama<small>C# Windows Forms</small></div>}
   </nav>
@@ -132,6 +139,7 @@ function Workspace(){
     </div></header>
     <main className="shell main">
       {!admin&&s.voting?.current&&active[0]!=='oylama'&&<button className="live-link" onClick={()=>navigate('oylama')}><i className="dot"/>Oylama açık<ArrowRight size={17}/></button>}
+      {!admin&&pendingEval&&active[0]!=='degerlendirme'&&<button className="live-link" onClick={()=>navigate('degerlendirme')}><i className="dot"/>Değerlendirme formu açık<ArrowRight size={17}/></button>}
       {ready?<View/>:<Waiting/>}
     </main>
     <footer className="shell"><span>Proje Atölyesi · Görsel Programlama</span>
