@@ -3,7 +3,7 @@ import {join} from 'node:path'
 import {check,valid,isAdmin,roster,str,teamFor,PortalError} from './base.js'
 import {classroom,config,draftTeams,user,auth,adminSetupLink} from './accounts.js'
 import {calendar,windows,messages} from './calendar.js'
-import {votingState,voteAction,savePlan} from './voting.js'
+import {votingState,voteAction,savePlan,liveTalkState,talkControl} from './voting.js'
 import {evalState,evalAction} from './evaluations.js'
 import {capacity,versions,review,reserve,transfer,download,makeArchive,moveArchive,checkStorage,validateFile,finish} from './files.js'
 
@@ -36,6 +36,7 @@ export function state(d,me) {
     view.windows=windows(d,admin?view.teams:[{idx:me.idx}])
     view.files=versions(d,me)
     view.plan=d.all('SELECT idx,label,start,end FROM plan ORDER BY pos')
+    view.liveTalk=liveTalkState(d)
     view.voting=votingState(d,me)
     view.evals=evalState(d,me)
   }
@@ -49,6 +50,7 @@ function execute(d,me,p) {
     case 'calendar':case 'override':case 'announce':case 'read':
       return calendar(d,me,p)
     case 'schedule':return savePlan(d,me,p)
+    case 'talkStart':case 'talkExtend':case 'talkStop':case 'talkReset':return talkControl(d,me,p)
     case 'open':case 'tie':case 'vote':case 'results':return voteAction(d,me,p)
     case 'evalToggle':case 'evalSubmit':return evalAction(d,me,p)
     case 'reserve':return reserve(d,me,p)

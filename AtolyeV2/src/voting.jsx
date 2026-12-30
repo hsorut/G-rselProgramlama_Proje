@@ -1,5 +1,5 @@
 import React,{useEffect,useState} from 'react'
-import {Presentation,Vote,Medal,Play,Clock3,CheckCircle2,AlertCircle,Plus,Trash2,ArrowUp,ArrowDown,GripVertical,
+import {Presentation,Vote,Medal,Play,Square,Clock3,CheckCircle2,AlertCircle,Plus,Trash2,ArrowUp,ArrowDown,GripVertical,
   Save,RotateCcw,Trophy,ShieldAlert,UsersRound,Send,Lock,Check,Hourglass,CalendarDays} from 'lucide-react'
 import {useApp,Action,Badge,Card,PageTitle,Dialog,Notice,Empty,Confirm,Timer,useNow,when,time,dayLabel,code,full,
   inputTime,parseTime} from './common'
@@ -21,21 +21,20 @@ function swapSlots(list,a,b){
   return next
 }
 
-function ShiftDialog({rows,now,onApply}){
+function ShiftDialog({rows,doneSet,onApply}){
   const [mins,setMins]=useState(5)
   const delta=Number(mins||0)*minute
-  const preview=rows.map((r,i)=>r.end<=now?{before:r,after:r,locked:true}:
-    r.start<=now&&now<r.end?{before:r,after:{...r,end:r.end+delta},current:true}:
+  const preview=rows.map(r=>r.idx&&doneSet.has(r.idx)?{before:r,after:r,locked:true}:
     {before:r,after:{...r,start:r.start+delta,end:r.end+delta}})
   const valid=delta!==0 && preview.every(p=>p.after.end>p.after.start) && preview.every((p,i)=>!i||p.after.start>=preview[i-1].after.end)
   const info=planInfo(preview.map(p=>p.after))
-  return <Dialog wide title="Kalan programı topluca kaydır">
+  return <Dialog wide title="Program saatlerini topluca kaydır">
     <div className="stack gap16">
       <div className="inline-form">
-        <label>Kaydırma (dakika)<input type="number" min="-30" max="120" value={mins} onChange={e=>setMins(e.target.value)}/></label>
-        <div className="chips">{[5,10,15,-5].map(n=><button type="button" key={n} aria-selected={Number(mins)===n} onClick={()=>setMins(n)}>{n>0?'+'+n:n} dk</button>)}</div>
+        <label>Kaydırma (dakika)<input type="number" min="-60" max="180" value={mins} onChange={e=>setMins(e.target.value)}/></label>
+        <div className="chips">{[5,10,15,20,-5].map(n=><button type="button" key={n} aria-selected={Number(mins)===n} onClick={()=>setMins(n)}>{n>0?'+'+n:n} dk</button>)}</div>
       </div>
-      <small className="muted">Tamamlanmış satırlar değişmez. Devam eden satırın bitişi ve sonraki satırların tamamı kaydırılır.</small>
+      <small className="muted">Sunumu tamamlanmış takımların saatleri korunur, diğer satırlar kaydırılır.</small>
       {info.over>0&&<Notice tone="amber">Yeni plan üç saatlik oturumu {info.over} dakika aşıyor.</Notice>}
       <div className="table-wrap"><table className="table compact">
         <thead><tr><th>Bölüm</th><th>Önceki saat</th><th>Yeni saat</th></tr></thead>
@@ -51,7 +50,7 @@ function ShiftDialog({rows,now,onApply}){
 }
 
 export function Schedule(){
-  const {s,mutate,show}=useApp(),now=useNow()
+  const {s,mutate,show,busy}=useApp(),now=useNow()
   if(!s.published) return <><PageTitle title="Sunum programı" desc="Üç saatlik oturum planı ve canlı geri sayım."/>
     <Card><Empty icon={Presentation}>Takımlar yayımlandıktan sonra sunum programı hazırlanabilir.</Empty></Card></>
   const [rows,setRows]=useState(()=>clone(s.plan||[])),[base,setBase]=useState(s.planVersion),[dirty,setDirty]=useState(false)
@@ -60,7 +59,12 @@ export function Schedule(){
   useEffect(()=>{if(!dirty&&base!==s.planVersion){setRows(clone(s.plan||[]));setBase(s.planVersion)}},[s.planVersion,dirty])
   const stale=dirty&&base!==s.planVersion
   const teamOf=idx=>s.teams.find(t=>t.idx===idx)
-  const current=(s.plan||[]).find(r=>r.start<=now&&now<r.end)
+  const live=s.liveTalk?.active||null
+  const doneSet=new Set(s.liveTalk?.done||[])
+  const orderedTeams=[
+    ...rows.filter(r=>r.idx).map(r=>teamOf(r.idx)).filter(Boolean),
+    ...s.teams.filter(t=>!rows.some(r=>r.idx===t.idx))
+  ]
   const info=planInfo(rows)
   const missing=s.teams.filter(t=>!rows.some(r=>r.idx===t.idx))
   const overlaps=new Set()
@@ -82,7 +86,7 @@ export function Schedule(){
   }
   function addMissing(t){
     change(list=>{
-      const dur=(s.teams.length===4?35:28)*minute
+      const dur=35*minute
       const last=list.at(-1),start=last?last.end:(parseTime(talkInput)||s.talk||Math.ceil(now/3600000)*3600000)
       list.push({idx:t.idx,label:'Sunum',start,end:start+dur})
       return list
@@ -90,7 +94,6 @@ export function Schedule(){
   }
   function moveRow(from,to){
     if(to<0||to>=rows.length||from===to) return
-    if(rows[from].end<=now||rows[to].end<=now) return
     change(list=>swapSlots(list,from,to))
   }
   function save(){
@@ -102,26 +105,55 @@ export function Schedule(){
     mutate('schedule',payload,'Sunum programı kaydedildi.',(_,next)=>{setDirty(false);setRows(clone(next.plan));setBase(next.planVersion)})
   }
   return <>
-    <PageTitle title="Sunum programı" desc="Üç saatlik oturum. Program saatinin gelmesi oylamayı otomatik açmaz; turu yönetici başlatır.">
+    <PageTitle title="Sunum programı" desc="Sunumlar takvim saatine göre kendi kendine başlamaz; takım hazır olduğunda 35 dk sayacı siz başlatırsınız.">
       <div className="actions">
-        {rows.length>0&&<button className="btn" onClick={()=>show(<ShiftDialog rows={rows} now={now} onApply={next=>{setRows(next);setDirty(true);show(null)}}/>)}><Clock3 size={17}/>Toplu kaydır</button>}
+        {rows.length>0&&<button className="btn" onClick={()=>show(<ShiftDialog rows={rows} doneSet={doneSet} onApply={next=>{setRows(next);setDirty(true);show(null)}}/>)}><Clock3 size={17}/>Saatleri kaydır</button>}
         <Action disabled={!dirty||stale||!rows.length||missing.length>0||info.errors.length>0} onClick={save}><Save size={17}/>Programı kaydet</Action>
       </div>
     </PageTitle>
     {stale&&<Notice tone="red">Program başka bir yönetici tarafından güncellendi. <button className="text-link" onClick={()=>{setRows(clone(s.plan));setBase(s.planVersion);setDirty(false)}}>Güncel programı yükle</button></Notice>}
-    {current&&<Card className="live-banner"><div className="row-between wrap">
-      <div className="row-wrap"><Badge tone="violet">Şu anda</Badge>
-        <b>{current.idx?code(current.idx)+' · '+teamOf(current.idx)?.name:current.label}</b>
-        <span className="muted">{time(current.start)} – {time(current.end)}</span></div>
-      <Timer end={current.end} seconds/>
-    </div></Card>}
+    <Card title="Canlı sunum kontrolü (Elle başlatma · 35 dk)" icon={Play} className={live?'live-banner':''}>
+      {live&&<div className="row-between wrap gap12">
+        <div>
+          <div className="row-wrap"><Badge tone="violet">Şu anda sunumda</Badge>
+            <b>{code(live.idx)} · {teamOf(live.idx)?.name}</b>
+            <span className="muted">{teamOf(live.idx)?.title}</span></div>
+          <small className="muted">Başlangıç {time(live.started)} · Planlanan bitiş {time(live.ends)}</small>
+        </div>
+        <div className="actions">
+          <span className="countdown"><Hourglass size={17}/><Timer end={live.ends} seconds/></span>
+          <button type="button" className="btn small" disabled={busy} onClick={()=>mutate('talkExtend',{minutes:5},'+5 dakika eklendi.')}>+5 dk</button>
+          <button type="button" className="btn small" disabled={busy} onClick={()=>mutate('talkExtend',{minutes:-5},'5 dakika kısaltıldı.')}>-5 dk</button>
+          <button type="button" className="btn small" disabled={busy} onClick={()=>mutate('talkStart',{idx:live.idx,minutes:35},code(live.idx)+' için 35 dk yeniden başlatıldı.')}><RotateCcw size={15}/>35 dk sıfırla</button>
+          <button type="button" className="btn danger small" disabled={busy} onClick={()=>mutate('talkStop',{finish:true},code(live.idx)+' sunumu tamamlandı.')}><Square size={14}/>Sunumu bitir</button>
+        </div>
+      </div>}
+      <div className="grid3">
+        {orderedTeams.map(t=>{
+          const isLive=live?.idx===t.idx,isDone=doneSet.has(t.idx)
+          return <div key={t.idx} className={'ballot-box'+(isLive?' open':'')}>
+            <div className="row-between">
+              <b>{code(t.idx)} · {t.name}</b>
+              {isLive?<Badge tone="violet">Sunumda</Badge>:isDone?<Badge tone="green" icon={CheckCircle2}>Tamamlandı</Badge>:<Badge>Hazır</Badge>}
+            </div>
+            <small className="muted">{t.title||'Proje adı girilmedi'}</small>
+            <div className="actions">
+              {!isLive&&<Action className="small" disabled={busy} onClick={()=>mutate('talkStart',{idx:t.idx,minutes:35},code(t.idx)+' için 35 dakikalık sunum başlatıldı.')}>
+                <Play size={15}/>{isDone?'Tekrar 35 dk başlat':'35 dk sunumu başlat'}
+              </Action>}
+              {isDone&&!isLive&&<button type="button" className="btn small" disabled={busy} onClick={()=>mutate('talkReset',{idx:t.idx},'Tamamlandı işareti kaldırıldı.')}>Geri al</button>}
+            </div>
+          </div>
+        })}
+      </div>
+    </Card>
     <div className="board wide-left">
-      <Card title="Oturum akışı" icon={Presentation}>
+      <Card title="Tahmini oturum sırası ve saatleri" icon={Presentation}>
         <div className="stack gap12">
           <div className="toolbar">
             <div className="inline-form">
               <label>Oturum başlangıcı<input type="datetime-local" value={talkInput} onChange={e=>setTalkInput(e.target.value)}/></label>
-              <button className="btn" disabled={rows.some(r=>r.end<=now)} onClick={generate}><RotateCcw size={16}/>180 dk örnek plan oluştur</button>
+              <button className="btn" onClick={generate}><RotateCcw size={16}/>180 dk örnek plan oluştur</button>
             </div>
             <div className="actions">
               <button className="btn small" onClick={addBreak}><Plus size={15}/>Ara / bölüm ekle</button>
@@ -130,23 +162,23 @@ export function Schedule(){
           </div>
           {rows.length?<div className="plan-editor">
             {rows.map((r,i)=>{
-              const done=r.end<=now,team=teamOf(r.idx),bad=overlaps.has(i)||!r.start||!r.end||r.start>=r.end
-              return <div key={i} className={'plan-edit-row'+(bad?' bad':'')+(done?' locked':'')}
-                draggable={!done} onDragStart={()=>setDrag(i)} onDragOver={e=>e.preventDefault()}
+              const team=teamOf(r.idx),bad=overlaps.has(i)||!r.start||!r.end||r.start>=r.end
+              return <div key={i} className={'plan-edit-row'+(bad?' bad':'')}
+                draggable onDragStart={()=>setDrag(i)} onDragOver={e=>e.preventDefault()}
                 onDrop={()=>{if(drag!=null){moveRow(drag,i);setDrag(null)}}}>
                 <GripVertical size={16} className="grip" aria-hidden="true"/>
                 <span className="plan-tag">{team?<Badge tone="violet">{code(team.idx)} · {team.name}</Badge>:<Badge>Bölüm</Badge>}</span>
-                <input aria-label={(i+1)+'. satır başlığı'} value={r.label} maxLength={50} disabled={done}
+                <input aria-label={(i+1)+'. satır başlığı'} value={r.label} maxLength={50}
                   onChange={e=>change(l=>{l[i].label=e.target.value;return l})}/>
-                <input type="datetime-local" aria-label={(i+1)+'. satır başlangıcı'} value={inputTime(r.start)} disabled={done}
+                <input type="datetime-local" aria-label={(i+1)+'. satır başlangıcı'} value={inputTime(r.start)}
                   onChange={e=>change(l=>{l[i].start=parseTime(e.target.value);return l})}/>
-                <input type="datetime-local" aria-label={(i+1)+'. satır bitişi'} value={inputTime(r.end)} disabled={done}
+                <input type="datetime-local" aria-label={(i+1)+'. satır bitişi'} value={inputTime(r.end)}
                   onChange={e=>change(l=>{l[i].end=parseTime(e.target.value);return l})}/>
                 <small className="nowrap muted">{r.start&&r.end?Math.round((r.end-r.start)/minute)+' dk':''}</small>
                 <div className="row-btns">
-                  <button className="iconbtn" aria-label="Yukarı taşı" disabled={done||i===0||rows[i-1].end<=now} onClick={()=>moveRow(i,i-1)}><ArrowUp size={15}/></button>
-                  <button className="iconbtn" aria-label="Aşağı taşı" disabled={done||i===rows.length-1} onClick={()=>moveRow(i,i+1)}><ArrowDown size={15}/></button>
-                  {!r.idx&&<button className="iconbtn" aria-label="Satırı sil" disabled={done} onClick={()=>change(l=>l.filter((_,j)=>j!==i))}><Trash2 size={15}/></button>}
+                  <button className="iconbtn" aria-label="Yukarı taşı" disabled={i===0} onClick={()=>moveRow(i,i-1)}><ArrowUp size={15}/></button>
+                  <button className="iconbtn" aria-label="Aşağı taşı" disabled={i===rows.length-1} onClick={()=>moveRow(i,i+1)}><ArrowDown size={15}/></button>
+                  {!r.idx&&<button className="iconbtn" aria-label="Satırı sil" onClick={()=>change(l=>l.filter((_,j)=>j!==i))}><Trash2 size={15}/></button>}
                 </div>
               </div>
             })}

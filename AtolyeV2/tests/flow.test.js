@@ -458,3 +458,30 @@ test('EVAL: 5 değerlendirme modülü, gizli başlama, rol kontrolü ve yorumlar
   assert.equal(teacherManage.find(m=>m.kind==='captain_team').summaries[0].overall,9)
   d.close()
 })
+
+test('TALK: Sunumlar saatle otomatik başlamaz; yönetici 35 dk olarak elle başlatır, uzatır ve bitirir',async()=>{
+  let now=Date.parse('2026-12-30T10:15:00+03:00')
+  const d=fixture({count:8,published:true,clock:()=>now})
+  const repTok=loginAs(d,d.roles.rep).token
+  const memTok=loginAs(d,d.roles.member).token
+
+  // Program saati gelmiş olsa bile sunum kendiliğinden aktif değildir
+  assert.equal((await call(d,memTok,{action:'state'})).liveTalk.active,null)
+
+  // Yönetici T01 için 35 dk sunumu elle başlatır -> tam 35 dakika (2100 sn) verir
+  await call(d,repTok,{action:'talkStart',idx:1})
+  let live=(await call(d,memTok,{action:'state'})).liveTalk
+  assert.equal(live.active.idx,1)
+  assert.equal(live.active.ends-now,35*minute)
+
+  // +5 dk ekleme ve bitirme
+  await call(d,repTok,{action:'talkExtend',minutes:5})
+  live=(await call(d,memTok,{action:'state'})).liveTalk
+  assert.equal(live.active.ends-now,40*minute)
+
+  await call(d,repTok,{action:'talkStop',finish:true})
+  live=(await call(d,memTok,{action:'state'})).liveTalk
+  assert.equal(live.active,null)
+  assert.deepEqual(live.done,[1])
+  d.close()
+})

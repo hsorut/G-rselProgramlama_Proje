@@ -33,19 +33,22 @@ export function Documents(){
   </Card>
 }
 export function Presentations({full=false}){
-  const {s,show}=useApp(),now=useNow()
-  const current=s.plan.find(r=>r.start<=now&&now<r.end)
+  const {s,show}=useApp()
+  const active=s.liveTalk?.active||null
+  const done=new Set(s.liveTalk?.done||[])
   const slots=full?s.plan:s.plan.filter(x=>x.idx)
+  const activeTeam=active&&s.teams.find(t=>t.idx===active.idx)
   return <Card title="Sunum sırası" icon={Presentation} className="presentations"
     tools={!full && s.plan.length>0 && <button aria-label="Programı aç" className="iconbtn" onClick={()=>show(<Dialog title="Sunum programı"><Presentations full/></Dialog>)}><ArrowUpRight size={18}/></button>}>
     {s.talk&&<div className="talk-date"><CalendarDays size={15}/>{dayLabel(s.talk)} · {time(s.talk)}{s.plan.length?' – '+time(s.plan.at(-1).end):''}</div>}
-    {current&&<div className="live-link"><i className="dot"/>{current.idx?code(current.idx):current.label} · <Timer end={current.end} seconds/></div>}
+    {active&&<div className="live-link"><i className="dot"/>Şu anda sunumda: {code(active.idx)}{activeTeam?' · '+activeTeam.name:''} · <Timer end={active.ends} seconds/></div>}
     {slots.length?slots.map((r,i)=>{
       const mine=r.idx===s.me.idx&&r.idx,team=s.teams.find(t=>t.idx===r.idx)
-      return <div key={i} className={'program-row '+(mine?'mine':'')+(r===current?' now':'')}>
+      const isNow=!!(r.idx&&active?.idx===r.idx),isDone=!!(r.idx&&done.has(r.idx))
+      return <div key={i} className={'program-row '+(mine?'mine':'')+(isNow?' now':'')}>
         <span className="slot-time">{time(r.start)}{full?' – '+time(r.end):''}</span>
         <span>{team?<>{code(r.idx)} · {team.name}{full&&team.title&&<small>{team.title}</small>}</>:r.label}</span>
-        {mine?<Badge tone="violet">Takımın</Badge>:r.end<=now?<CheckCircle2 size={16}/>:null}
+        {isNow?<Badge tone="violet">Sunumda</Badge>:mine?<Badge tone="violet">Takımın</Badge>:isDone?<CheckCircle2 size={16}/>:null}
       </div>
     }):<Empty>Sunum sırası henüz açıklanmadı.</Empty>}
   </Card>

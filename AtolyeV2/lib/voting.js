@@ -17,14 +17,52 @@ export function savePlan(d,u,p) {
   const {errors,over}=planInfo(rows)
   valid(!errors.length,errors[0])
   valid(!over||p.confirm===true,`Oturum ${over} dakika aşılıyor. Önce onaylayın.`)
-  for(const row of d.all('SELECT * FROM plan WHERE end<=?',d.clock())) {
-    const next=rows[row.pos]
-    conflict(next && ['idx','start','end','label'].every(k=>next[k]===row[k]),'Tamamlanmış satırlar değiştirilemez.')
-  }
   d.run('DELETE FROM plan')
   rows.forEach((r,i)=>d.run('INSERT INTO plan VALUES(?,?,?,?,?)',i,r.idx,r.label,r.start,r.end))
   d.run('UPDATE event SET talk=?,planVersion=planVersion+1,calendarVersion=calendarVersion+1',rows[0].start)
   notify(d,{title:'Sunum programı güncellendi',body:'Oturum başlangıcı '+format(rows[0].start)+'. Takımınızın yeni saatini kontrol edin.',author:u.id,category:'calendar'})
+}
+
+export function liveTalkState(d) {
+  const active=d.one('SELECT idx,started,ends FROM live_talk WHERE id=1')||null
+  const done=d.all('SELECT idx FROM done_talks ORDER BY finished').map(r=>r.idx)
+  return {active,done}
+}
+
+export function talkControl(d,u,p) {
+  check(isAdmin(u) && d.event().published)
+  const now=d.clock()
+  if(p.action==='talkStart') {
+    valid(Number.isInteger(p.idx) && d.one('SELECT 1 FROM teams WHERE idx=?',p.idx),'Geçerli bir takım seçin.')
+    const mins=p.minutes==null?35:Number(p.minutes)
+    valid(Number.isInteger(mins) && mins>=5 && mins<=120,'Süre 5–120 dakika arasında olmalı.')
+    const prev=d.one('SELECT idx FROM live_talk WHERE id=1')
+    if(prev?.idx && prev.idx!==p.idx) d.run('INSERT OR REPLACE INTO done_talks VALUES(?,?)',prev.idx,now)
+    d.run('DELETE FROM done_talks WHERE idx=?',p.idx)
+    d.run('INSERT OR REPLACE INTO live_talk(id,idx,started,ends) VALUES(1,?,?,?)',p.idx,now,now+mins*minute)
+    return
+  }
+  if(p.action==='talkExtend') {
+    const cur=d.one('SELECT * FROM live_talk WHERE id=1')
+    conflict(cur?.idx,'Şu anda aktif bir sunum yok.')
+    const mins=Number(p.minutes)
+    valid(Number.isInteger(mins) && mins>=-30 && mins<=60 && mins!==0,'Geçerli bir dakika girin.')
+    const base=Math.max(cur.ends,now)
+    const nextEnd=Math.max(now+minute,base+mins*minute)
+    d.run('UPDATE live_talk SET ends=? WHERE id=1',nextEnd)
+    return
+  }
+  if(p.action==='talkStop') {
+    const cur=d.one('SELECT idx FROM live_talk WHERE id=1')
+    if(cur?.idx && p.finish!==false) d.run('INSERT OR REPLACE INTO done_talks VALUES(?,?)',cur.idx,now)
+    d.run('DELETE FROM live_talk WHERE id=1')
+    return
+  }
+  if(p.action==='talkReset') {
+    valid(Number.isInteger(p.idx))
+    d.run('DELETE FROM done_talks WHERE idx=?',p.idx)
+    return
+  }
 }
 
 export function active(d) {
